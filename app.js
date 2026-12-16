@@ -108,9 +108,23 @@ function characterOrder() {
   state.characterOrder = [...new Set([...state.characterOrder, ...Object.keys(state.profiles)])].filter(id => state.profiles[id]);
   return state.characterOrder;
 }
+function updateCharacterNavigation() {
+  const tabs = $('#character-tabs');
+  $('#previous-characters').disabled = tabs.scrollLeft <= 1;
+  $('#next-characters').disabled = tabs.scrollLeft + tabs.clientWidth >= tabs.scrollWidth - 1;
+}
 function renderCharacter() {
+  const tabs = $('#character-tabs');
+  const scrollLeft = tabs.scrollLeft;
   const c = profile().character;
   $('#character-tabs').innerHTML = characterOrder().map(id => { const p = state.profiles[id]; return `<button class="character-tab ${id === state.active ? 'selected' : ''}" data-character="${esc(id)}" title="${esc(p.character.name)}">${esc(p.character.name)}</button>`; }).join('');
+  tabs.scrollLeft = scrollLeft;
+  const selected = tabs.querySelector('.selected');
+  const viewport = tabs.getBoundingClientRect();
+  const bounds = selected.getBoundingClientRect();
+  if (bounds.left < viewport.left) tabs.scrollLeft -= viewport.left - bounds.left;
+  if (bounds.right > viewport.right) tabs.scrollLeft += bounds.right - viewport.right;
+  updateCharacterNavigation();
   const source = c.source === 'nexon' ? 'Nexon 조회' : c.source === 'demo' ? '데모 캐릭터' : '직접 등록';
   $('#character-card').innerHTML = `<div class="character-visual"><span class="character-source">${source}</span><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><span class="sparkle s-one">✦</span><span class="sparkle s-two">✧</span>${portrait(c, true)}</div><div class="character-info"><h3>${esc(c.name)}</h3><p>${c.level ? `Lv. ${esc(c.level)} <span>·</span> ` : ''}${esc(c.className || '나의 모험가')}</p><span class="world-badge"><span class="live-dot"></span>${esc(c.world || '직접 등록 캐릭터')}</span>${c.combatPower ? `<span class="power-badge">${ICON_POWER}전투력 ${powerLabel(c.combatPower)}</span><span class="power-hint">${c.combatPowerDate ? `Nexon 최근 7일 최고 · ${esc(c.combatPowerDate.slice(5).replace('-', '.'))} 기준` : '직접 입력한 전투력'}</span>` : ''}${c.source === 'demo' ? '<p class="demo-notice">체험용 캐릭터예요. ＋ 버튼으로<br>내 캐릭터를 등록해 보세요.</p>' : ''}<button class="text-button refresh-photo" data-refresh-character>사진·정보 새로 불러오기</button>${c.source !== 'demo' ? `<button class="text-button power-edit" data-edit-power>${c.combatPower ? '전투력 수정' : '전투력 입력'}</button><button class="text-button delete-character" data-delete-character>캐릭터 삭제</button>` : ''}</div>`;
   $('#routine-summary').innerHTML = `<span>저장된 기본 보스</span><strong>${profile().routine.filter(id => bosses.some(b => b.id === id && bossCycle(b) !== 'legacy')).length} 마리</strong>`;
@@ -119,11 +133,17 @@ function renderTotals() {
   const total = totals(profile(), periodKey(), cycle);
   $('#earned-cash').textContent = state.mesoRate === null ? '메소 시세를 입력하면 현금 가치가 표시돼요.' : `현금 환산 약 ${money(cashValue(total.earned, state.mesoRate))}원`;
   const projection = monthlyProjection(state.profiles, state.monthlyWeeks);
-  $('#monthly-earned').textContent = money(projection.monthly);
-  $('#monthly-cash').textContent = state.mesoRate === null ? '메소 시세를 입력하면 현금 가치가 표시돼요.' : `현금 환산 약 ${money(cashValue(projection.monthly, state.mesoRate))}원`;
-  $('#monthly-scope').textContent = `전체 ${projection.characters.length}캐릭터 · ${state.monthlyWeeks}주`;
-  $('#monthly-formula').textContent = `선택한 주간 보스를 매주 모두 완료할 때: 전체 주간 ${money(projection.weekly)} 메소 × ${state.monthlyWeeks}주 + 월간 보스 ${money(projection.monthlyBosses)} 메소 (1회).`;
-  $('#monthly-breakdown').innerHTML = [...projection.characters].sort((a, b) => a.monthly - b.monthly).map(c => `<div class="monthly-character"><span>${esc(c.name)}</span><strong>${money(c.monthly)} 메소</strong></div>`).join('');
+  const monthly = cycle === 'monthly';
+  const amountKey = monthly ? 'monthly' : 'weekly';
+  const expectedIncome = projection[amountKey];
+  $('#expected-income-label').textContent = monthly ? '이번 달 예상 수익' : '이번 주 예상 수익';
+  $('#monthly-earned').textContent = money(expectedIncome);
+  $('#monthly-cash').textContent = state.mesoRate === null ? '메소 시세를 입력하면 현금 가치가 표시돼요.' : `현금 환산 약 ${money(cashValue(expectedIncome, state.mesoRate))}원`;
+  $('#monthly-scope').textContent = `전체 ${projection.characters.length}캐릭터 · ${monthly ? state.monthlyWeeks + '주' : '1주'}`;
+  $('#monthly-formula').textContent = monthly
+    ? `선택한 주간 보스를 매주 모두 완료할 때: 전체 주간 ${money(projection.weekly)} 메소 × ${state.monthlyWeeks}주 + 월간 보스 ${money(projection.monthlyBosses)} 메소 (1회).`
+    : '선택한 주간 보스를 이번 주에 모두 완료할 때의 전체 캐릭터 예상 수익이에요.';
+  $('#monthly-breakdown').innerHTML = [...projection.characters].sort((a, b) => a[amountKey] - b[amountKey]).map(c => `<div class="monthly-character"><span>${esc(c.name)}</span><strong>${money(c[amountKey])} 메소</strong></div>`).join('');
   const count = routine().length;
   const percent = total.expected ? Math.round(total.earned / total.expected * 100) : 0;
   $('#earned').textContent = money(total.earned);
@@ -322,6 +342,16 @@ $('#save-routine').addEventListener('click', () => {
   }
   profile().routine = [...routineDraft, ...profile().routine.filter(id => bosses.some(b => b.id === id && bossCycle(b) === 'legacy'))]; save(); render(); $('#routine-dialog').close(); toast('기본 보스 설정을 저장했어요. 다음 주에도 이어집니다.');
 });
+$('#previous-characters').addEventListener('click', () => {
+  const tabs = $('#character-tabs');
+  tabs.scrollBy({ left: -Math.max(100, tabs.clientWidth * 0.8), behavior: 'smooth' });
+});
+$('#next-characters').addEventListener('click', () => {
+  const tabs = $('#character-tabs');
+  tabs.scrollBy({ left: Math.max(100, tabs.clientWidth * 0.8), behavior: 'smooth' });
+});
+$('#character-tabs').addEventListener('scroll', updateCharacterNavigation);
+new ResizeObserver(updateCharacterNavigation).observe($('#character-tabs'));
 $('#character-tabs').addEventListener('click', e => {
   const button = e.target.closest('[data-character]'); if (!button) return;
   state.active = button.dataset.character; save(); render();

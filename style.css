@@ -288,11 +288,33 @@ main { max-width: 1200px; margin: 0 auto; padding: 38px 28px 0; }
 .character-panel > .muted { margin: 10px 0 14px; font-size: 11.5px; }
 .character-panel > .character-order-hint { margin: 10px 0 0; font-size: 11px; }
 
+.character-navigation {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 30px;
+  gap: 6px;
+  align-items: center;
+  margin-top: 12px;
+}
+.character-scroll {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 32px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--blue);
+  cursor: pointer;
+}
+.character-scroll svg { width: 18px; height: 18px; }
+.character-scroll:hover:not(:disabled) { background: var(--blue-soft); border-color: var(--blue-line); }
+.character-scroll:disabled { opacity: .35; cursor: default; }
 .character-tabs {
   display: flex;
   gap: 6px;
   overflow-x: auto;
-  margin-top: 12px;
+  min-width: 0;
   padding-bottom: 2px;
   scrollbar-width: none;
 }
